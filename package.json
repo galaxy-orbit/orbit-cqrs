@@ -1,0 +1,68 @@
+{
+  "name": "@galaxy-stack/orbit-cqrs",
+  "version": "0.1.0",
+  "description": "CQRS module for Orbit: commands, queries, events, sagas-free buses and aggregate roots with NestJS-style decorators",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf ./dist && bun build ./src/index.ts --outdir ./dist --target bun --packages external",
+    "build:types": "bash scripts/build-types.sh",
+    "dev": "bun --watch src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "changeset": "changeset"
+  },
+  "dependencies": {
+    "@galaxy-stack/orbit-core": "^0.3.0",
+    "@galaxy-stack/orbit-common": "^0.2.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "reflect-metadata": "^0.2.2",
+    "typescript": "^5.0.0",
+    "@changesets/cli": "^2.27.0",
+    "@types/node": "^22.0.0"
+  },
+  "peerDependencies": {
+    "reflect-metadata": "^0.2.0"
+  },
+  "peerDependenciesMeta": {
+    "reflect-metadata": {
+      "optional": true
+    }
+  },
+  "keywords": [
+    "orbit",
+    "bun",
+    "cqrs",
+    "command-bus",
+    "query-bus",
+    "event-bus",
+    "nestjs-style"
+  ],
+  "author": "Orbit Team",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galaxy-orbit/orbit-cqrs.git"
+  },
+  "homepage": "https://galaxy-orbit-framework.vercel.app",
+  "bugs": {
+    "url": "https://github.com/galaxy-orbit/orbit-cqrs/issues"
+  }
+}
