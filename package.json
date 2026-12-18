@@ -1,6 +1,6 @@
 {
   "name": "@galaxy-stack/orbit-cqrs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "CQRS module for Orbit: commands, queries, events, sagas-free buses and aggregate roots with NestJS-style decorators",
   "type": "module",
   "main": "./dist/index.js",
