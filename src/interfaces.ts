@@ -1,3 +1,4 @@
+import type { Observable } from 'rxjs';
 import type { Type } from '@galaxy-stack/orbit-common';
 
 /**
@@ -41,3 +42,10 @@ export interface HandlerMetadata {
   /** Metadata id (optional discriminator). */
   id?: string;
 }
+/**
+ * A saga maps the event stream to a stream of commands. Truthy values emitted
+ * by the returned observable are executed through `CommandBus.execute()`.
+ */
+export type ISaga<TEvent extends IEvent = IEvent> = (
+  events$: Observable<TEvent>
+) => Observable<any>;

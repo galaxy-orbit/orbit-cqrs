@@ -40,3 +40,25 @@ export class InvalidEventHandlerException extends CqrsError {
     super(message);
   }
 }
+
+/**
+ * Thrown when a registered saga is not a function or does not return an
+ * RxJS `Observable` stream.
+ */
+export class InvalidSagaException extends CqrsError {
+  constructor(message = 'Invalid saga. Each saga should return Observable stream.') {
+    super(message);
+  }
+}
+
+/**
+ * Thrown when a saga host is request- or transient-scoped. Sagas are long-lived
+ * stream subscribers and must be hosted by a static (singleton) provider.
+ */
+export class UnsupportedSagaScopeException extends CqrsError {
+  constructor(
+    message = 'Request-scoped saga hosts are not supported. Instead, you should retrieve async-context-specific instances within the saga itself, using the "ModuleRef" provider.'
+  ) {
+    super(message);
+  }
+}

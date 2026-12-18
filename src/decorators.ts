@@ -5,6 +5,7 @@ import {
   QUERY_HANDLER_METADATA,
   EVENTS_HANDLER_METADATA,
   HANDLER_METHOD_METADATA,
+  SAGA_METADATA,
 } from './constants';
 
 export interface HandlerMetadataEntry {
@@ -54,4 +55,39 @@ export function getQueryHandlerMetadata(target: Function): HandlerMetadataEntry[
 
 export function getEventsHandlerMetadata(target: Function): HandlerMetadataEntry[] {
   return Reflect.getMetadata(EVENTS_HANDLER_METADATA, target) || [];
+}
+/**
+ * Marks a provider method as a saga. A saga receives the event stream as an
+ * RxJS `Observable` and returns an `Observable` of commands to execute:
+ *
+ * ```ts
+ * @Injectable()
+ * class OrdersSaga {
+ *   @Saga()
+ *   onOrderCreated = (events$: Observable<IEvent>) =>
+ *     events$.pipe(
+ *       ofType(OrderCreated),
+ *       map((event) => new SendInvoice(event.orderId)),
+ *     );
+ * }
+ * ```
+ *
+ * Works on class properties (arrow functions) and methods.
+ */
+export function Saga(): PropertyDecorator & MethodDecorator {
+  return ((target: any, propertyKey?: string | symbol) => {
+    if (propertyKey === undefined) return;
+    const constructor = target.constructor;
+    const existing: (string | symbol)[] = Reflect.getMetadata(SAGA_METADATA, constructor) || [];
+    Reflect.defineMetadata(SAGA_METADATA, [...existing, propertyKey], constructor);
+  }) as PropertyDecorator & MethodDecorator;
+}
+
+/**
+ * Return the saga method/property keys decorated with `@Saga()`, including
+ * those declared on base classes.
+ */
+export function getSagaMetadata(target: Function): (string | symbol)[] {
+  const keys = Reflect.getMetadata(SAGA_METADATA, target);
+  return Array.isArray(keys) ? [...keys] : [];
 }

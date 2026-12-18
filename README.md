@@ -5,10 +5,12 @@
 
 Part of the [Orbit framework](https://github.com/galaxy-orbit/packages) — a NestJS-style backend framework for [Bun](https://bun.sh).
 CQRS (Command Query Responsibility Segregation) for Orbit, modelled on
-`@nestjs/cqrs` but built with async/await instead of RxJS.
+`@nestjs/cqrs`: async/await command and query buses, RxJS-backed events and
+sagas, and automatic DI discovery.
 
 - `@CommandHandler()`, `@QueryHandler()`, `@EventsHandler()` decorators
 - `CommandBus`, `QueryBus`, `EventBus` with automatic DI discovery
+- `@Saga()` + `ofType()` — long-lived event streams that emit commands (RxJS)
 - `EventPublisher` + `AggregateRoot` with `apply()`, `getUncommittedEvents()`, `commit()`
 - `UnhandledExceptionBus` for forwarding bus errors
 - `CqrsModule.forRoot()` / `forRootAsync()` global module
@@ -16,8 +18,11 @@ CQRS (Command Query Responsibility Segregation) for Orbit, modelled on
 ## Installation
 
 ```bash
-bun add @galaxy-stack/orbit-cqrs @galaxy-stack/orbit-core @galaxy-stack/orbit-common
+bun add @galaxy-stack/orbit-cqrs @galaxy-stack/orbit-core @galaxy-stack/orbit-common rxjs
 ```
+
+`rxjs ^7.8.2` is a direct dependency of `@galaxy-stack/orbit-cqrs` and is what
+`EventBus`, `ofType()` and `@Saga()` streams are built on.
 
 `reflect-metadata` must be loaded once at application start (Orbit core does this
 automatically at import time).
@@ -103,6 +108,7 @@ so constructor injection (services, `EventBus`, `CommandBus`, …) just works.
 | `@CommandHandler(CommandClass, { id? })` | class or method | Route commands of that class to `execute()` or the decorated method. |
 | `@QueryHandler(QueryClass, { id? })` | class or method | Route queries to `execute()` or the decorated method. |
 | `@EventsHandler(...EventClasses)` | class or method | Call `handle(event)` (or the decorated method) for every listed event class. |
+| `@Saga()` | method or property | Mark a saga: a function receiving the event stream (`Observable<IEvent>`) and returning an `Observable` of commands. See [Sagas](#sagas). |
 
 ### Method-level handlers
 
@@ -155,6 +161,110 @@ Event handlers run sequentially and are awaited in discovery order. Errors are
 forwarded to `UnhandledExceptionBus` when it has listeners; otherwise the
 publish call rejects.
 
+`EventBus` is also an RxJS `Observable<IEvent>` (`EventBus extends ObservableBus<IEvent>`):
+every `publish()` pushes the event into its internal `Subject`, so you can
+subscribe manually or pipe events through operators such as `ofType()`:
+
+```typescript
+import { ofType, EventBus } from '@galaxy-stack/orbit-cqrs';
+
+eventBus.pipe(ofType(UserCreated)).subscribe((event) => {
+  console.log('user created', event.id);
+});
+```
+
+`ofType(...eventClasses)` filters by native `instanceof` and narrows the event
+type, so it can be combined with any RxJS operator (`map`, `filter`,
+`mergeMap`, `bufferTime`, …).
+
+## Sagas
+
+A saga listens to the event stream and turns interesting events into commands.
+Decorate a provider method or arrow-function property with `@Saga()`; the host
+must be a singleton (default-scoped) provider so the stream subscription lives
+for the whole application lifetime:
+
+```typescript
+import { Injectable } from '@galaxy-stack/orbit-core';
+import { Saga, ofType, type IEvent } from '@galaxy-stack/orbit-cqrs';
+import { Observable, map, filter } from 'rxjs';
+
+@Injectable()
+export class OrderSaga {
+  @Saga()
+  orderCreated = (events$: Observable<IEvent>) =>
+    events$.pipe(
+      ofType(OrderCreated),
+      filter((event) => event.total > 100),
+      map((event) => new RequestApproval(event.orderId))
+    );
+
+  @Saga()
+  orderCancelled(events$: Observable<IEvent>) {
+    return events$.pipe(
+      ofType(OrderCancelled),
+      map((event) => new NotifyCustomer(event.orderId))
+    );
+  }
+}
+
+@Module({
+  imports: [CqrsModule.forRoot()],
+  providers: [OrderStore, RequestApprovalHandler, NotifyCustomerHandler, OrderSaga],
+})
+export class AppModule {}
+```
+
+How sagas run:
+
+- **Discovery** — sagas are discovered automatically from DI providers (and
+  from `CqrsModule.forRoot({ sagas: [...] })`, `handlers` entries carrying
+  `@Saga()` metadata, or explicit `eventBus.registerSagas([...])`). Discovery
+  happens during `onModuleInit` when the app starts and lazily on the first
+  `publish()` when buses are resolved manually without `listen()`.
+- **Event stream** — each registered saga is called with the `EventBus` (an
+  `Observable<IEvent>`) and must return an `Observable`. Returning anything
+  else throws `InvalidSagaException`.
+- **Command execution** — truthy values emitted by the returned stream are
+  treated as commands (falsy values such as `null`/`undefined` are ignored) and
+  executed through `CommandBus.execute()` in order. The command result is not
+  re-emitted; use a separate `@EventsHandler` / `@Saga()` for follow-up work.
+- **Registration** — `eventBus.registerSagas([...])` accepts Nest-style wrappers
+  (`{ metatype, instance, isDependencyTreeStatic?() }`), saga classes and saga
+  instances. Hosts that already carry an instance are subscribed synchronously;
+  class-only hosts are resolved through DI (the returned promise resolves once
+  they are subscribed).
+- **Errors** — a saga stream error, or a command emitted by a saga that fails
+  (including an unhandled command), is forwarded to `UnhandledExceptionBus` when
+  it has listeners. Without a listener the error is logged and the saga stream
+  stays subscribed, so a misbehaving saga never crashes event publication.
+  `@EventsHandler` error semantics are unchanged: without a listener,
+  `publish()` rejects.
+- **Scope** — saga hosts must be static singletons. Request- or
+  transient-scoped hosts (including providers that transitively depend on a
+  REQUEST-scoped provider) throw `UnsupportedSagaScopeException`. During lazy
+  auto-discovery such hosts are logged and skipped so the rest of the app keeps
+  working.
+- **Lifecycle** — `EventBus.onModuleDestroy()` unsubscribes every saga stream;
+  `app.close()` tears sagas down. Auto-discovery stays off after shutdown;
+  `registerSaga()` / `registerSagas()` can still be used explicitly, and
+  `eventBus.reset()` clears cached handlers/sagas and resubscribes on the next
+  publish.
+
+For unit tests without DI, call `eventBus.registerSaga(fn)` or
+`eventBus.registerSagas([new MySaga()])` directly after constructing the bus:
+
+```typescript
+const eventBus = new EventBus(new ExplorerService(undefined, { handlers: [...] }));
+eventBus.registerSagas([new OrderSaga()]);
+await eventBus.publish(new OrderCreated(1, 200));
+```
+
+Note: commands emitted by a saga run asynchronously relative to the
+`publish()` call that triggered them (`publish()` resolves after event handlers
+finish, not after every saga command). In HTTP handlers, wait for the expected
+state when asserting saga side effects.
+
 ### UnhandledExceptionBus
 
 ```typescript
@@ -190,13 +300,17 @@ const o2 = new ContextualOrder('o-2');
 ## Module
 
 ```typescript
-CqrsModule.forRoot({ handlers?: any[], global?: boolean })  // global: true by default
+CqrsModule.forRoot({ handlers?: any[], sagas?: any[], global?: boolean })  // global: true by default
 CqrsModule.forRootAsync({ imports?, inject?, useFactory, global? })
 ```
 
 Providers exported: `CQRS_MODULE_OPTIONS`, `ExplorerService`,
 `UnhandledExceptionBus`, `CommandBus`, `QueryBus`, `EventBus`,
 `EventPublisher`.
+
+Public exports also include `ObservableBus`, `ofType`, `Saga`,
+`getSagaMetadata`, `SAGA_METADATA`, `ISaga`, `InvalidSagaException` and
+`UnsupportedSagaScopeException`.
 
 ## NestJS migration notes
 
@@ -205,12 +319,27 @@ Providers exported: `CQRS_MODULE_OPTIONS`, `ExplorerService`,
 | `@nestjs/cqrs` | `@galaxy-stack/orbit-cqrs` |
 | `CommandBus.execute` returns `Observable` | returns `Promise` (use `await`) |
 | `ModuleRef` DI resolution | Orbit `Container` (auto-injected) |
-| Saga (`@Saga()`) | Not included — compose events with `EventBus` / `EventPublisher` |
+| `@Saga()` + `ofType()` | Included — same decorator and RxJS operator; host instance resolved from Orbit DI |
+| `EventBus` as RxJS `Observable` | Included — `EventBus extends ObservableBus<IEvent>` |
 | `EventPublisher` with RxJS `Subject` | In-process async dispatch only |
-| `UnhandledExceptionBus` | Listener-based `subscribe()` / `publish()` |
+| `UnhandledExceptionBus` payload `{ cause, exception }` | Listener receives the `Error` itself (`subscribe()` / `publish()`) |
+| `CommandBus` / `QueryBus` synchronous `execute()` | `Promise`-returning |
+| Request-scoped saga host exception | `UnsupportedSagaScopeException` (supports transitive REQUEST scope detection through Orbit DI) |
 
 Aggregate roots do not extend a Nest-specific mixin; use
 `EventPublisher.mergeObjectContext()` / `mergeClassContext()` as shown above.
+
+Differences from NestJS sagas worth knowing:
+
+- `EventBus.publish()` dispatches `@EventsHandler` handlers and awaits them
+  before resolving, while saga command execution is asynchronous. NestJS's
+  default publisher emits to its subject synchronously; Orbit does both.
+- Saga command failures are reported once (the `CommandBus` and `EventBus`
+  share the same `UnhandledExceptionBus` and the event bus deduplicates).
+- There is no `rethrowUnhandled` option: unhandled errors are always forwarded
+  when listeners exist and logged otherwise.
+- Saga hosts are resolved eagerly during discovery (`onModuleInit`), and each
+  decorated method is subscribed once per host instance.
 
 ## License
 

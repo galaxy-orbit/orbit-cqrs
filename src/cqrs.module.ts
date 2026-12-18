@@ -12,6 +12,11 @@ import { UnhandledExceptionBus } from './unhandled-exception-bus';
 export interface CqrsModuleOptions {
   /** Handler classes/instances registered explicitly in addition to DI discovery. */
   handlers?: any[];
+  /**
+   * Saga classes or instances registered explicitly in addition to DI discovery.
+   * Saga hosts can also be listed in `handlers`.
+   */
+  sagas?: any[];
   /** Register the module globally (default: true). */
   global?: boolean;
 }

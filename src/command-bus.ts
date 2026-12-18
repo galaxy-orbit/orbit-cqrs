@@ -44,7 +44,14 @@ export class CommandBus {
     return this.factories.has(commandClass);
   }
 
-  /** @internal clear one cached factory (used by tests). */
+  /**
+   * @internal The UnhandledExceptionBus errors are forwarded to, when one was
+   * injected. Used by EventBus to avoid reporting saga-triggered command
+   * failures twice.
+   */
+  getUnhandledExceptionBus(): UnhandledExceptionBus | undefined {
+    return this.unhandledExceptionBus;
+  }
 
   private async ensureBindings(): Promise<HandlerBinding[]> {
     if (!this.bindings) {
