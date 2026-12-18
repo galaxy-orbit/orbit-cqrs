@@ -323,7 +323,7 @@ Public exports also include `ObservableBus`, `ofType`, `Saga`,
 | `EventBus` as RxJS `Observable` | Included — `EventBus extends ObservableBus<IEvent>` |
 | `EventPublisher` with RxJS `Subject` | In-process async dispatch only |
 | `UnhandledExceptionBus` payload `{ cause, exception }` | Listener receives the `Error` itself (`subscribe()` / `publish()`) |
-| `CommandBus` / `QueryBus` synchronous `execute()` | `Promise`-returning |
+| `CommandBus` / `QueryBus` legacy synchronous `execute()` (Nest ≤ 8) | always `Promise`-returning — `await` it |
 | Request-scoped saga host exception | `UnsupportedSagaScopeException` (supports transitive REQUEST scope detection through Orbit DI) |
 
 Aggregate roots do not extend a Nest-specific mixin; use
