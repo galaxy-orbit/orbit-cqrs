@@ -1,6 +1,6 @@
 {
   "name": "@galaxy-stack/orbit-cqrs",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "CQRS module for Orbit: commands, queries, events, sagas and aggregate roots with NestJS-style decorators",
   "type": "module",
   "main": "./dist/index.js",
@@ -20,8 +20,8 @@
     "changeset": "changeset"
   },
   "dependencies": {
-    "@galaxy-stack/orbit-core": "^0.3.2",
-    "@galaxy-stack/orbit-common": "^0.2.1",
+    "@galaxy-stack/orbit-core": "^0.4.0",
+    "@galaxy-stack/orbit-common": "^0.3.0",
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
@@ -50,6 +50,9 @@
     "nestjs-style"
   ],
   "author": "Orbit Team",
+  "sideEffects": [
+    "./dist/index.js"
+  ],
   "license": "MIT",
   "publishConfig": {
     "access": "public"
